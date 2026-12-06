@@ -1,5 +1,5 @@
 // Caches only the app's own files so it opens offline; statistics always come from the network.
-const CACHE = 'cyc-v9';
+const CACHE = 'cyc-v10';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'tiktok.png', 'instagram.png', 'facebook.png'];
 
 self.addEventListener('install', (e) => {

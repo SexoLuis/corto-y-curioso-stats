@@ -80,6 +80,36 @@
   @keyframes pulse { 70% { box-shadow: 0 0 0 7px rgba(0,230,118,0); } 100% { box-shadow: 0 0 0 0 rgba(0,230,118,0); } }
   .net .delta { margin-top: 8px; font-size: 11.5px; padding: 4px 9px; background: rgba(0,0,0,0.35); }
 
+  /* Today */
+  .today { position: relative; overflow: hidden; border-radius: 26px; padding: 16px; border: 1px solid rgba(255,197,61,0.25);
+    background: linear-gradient(155deg, #3A2405 0%, #24140A 45%, #120B08 100%); }
+  .today::before { content: ""; position: absolute; right: -60px; top: -80px; width: 210px; height: 210px; border-radius: 50%; background: #FF8A3D; filter: blur(40px); opacity: .35; }
+  .today > * { position: relative; }
+  .today .hd { display: flex; align-items: center; gap: 10px; }
+  .today .sun { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: linear-gradient(135deg, #FFC53D, #FF8A3D); color: #3A1A00; flex: none; }
+  .today .sun svg { width: 20px; height: 20px; }
+  .today .hd b { font-size: 17px; font-weight: 750; display: block; }
+  .today .hd span { font-size: 12.5px; color: rgba(255,255,255,0.6); }
+  .tgrid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; margin-top: 14px; }
+  .tgrid div { background: rgba(0,0,0,0.32); border-radius: 15px; padding: 10px 11px; min-width: 0; }
+  .tgrid p { margin: 0; font-size: 11.5px; color: rgba(255,255,255,0.65); }
+  .tgrid b { display: block; font-size: 24px; font-weight: 800; margin: 2px 0 1px; white-space: nowrap; }
+  .tgrid small { font-size: 11.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+  .tgrid small.na { color: rgba(255,255,255,0.5); font-weight: 500; }
+  .tlist { margin-top: 12px; }
+  .tv { display: grid; grid-template-columns: 36px minmax(0,1fr) auto; gap: 10px; align-items: center; padding: 8px 0; }
+  .tv + .tv { border-top: 1px solid rgba(255,255,255,0.08); }
+  .tv .th { width: 36px; height: 48px; border-radius: 9px; }
+  .tv .th img.lg { width: 14px; height: 14px; }
+  .tv p { margin: 0; font-size: 13.5px; font-weight: 650; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .tv span { font-size: 11.5px; color: rgba(255,255,255,0.55); }
+  .tv .vv { text-align: right; } .tv .vv b { display: block; font-size: 15px; font-weight: 800; } .tv .vv small { font-size: 10.5px; color: rgba(255,255,255,0.55); }
+  .tsub { font-size: 12px; font-weight: 700; color: var(--amber); text-transform: uppercase; letter-spacing: .06em; margin: 14px 0 6px; }
+  .pend { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pend span { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; background: rgba(0,0,0,0.35); font-size: 12.5px; font-weight: 650; }
+  .pend img { width: 16px; height: 16px; border-radius: 4px; }
+  .today .none { font-size: 13.5px; color: rgba(255,255,255,0.65); margin: 12px 0 0; line-height: 1.45; }
+
   /* Sections */
   .sec { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 30px 2px 12px; }
   .sec h2 { font-size: 21px; font-weight: 800; letter-spacing: -0.02em; margin: 0; }
@@ -283,6 +313,9 @@
         <div class="minis" id="minis"></div>
         <div id="hero-delta"></div>
       </div>
+
+      <div class="sec"><h2>Hoy</h2><span class="aside" id="hoy-fecha"></span></div>
+      <div class="today" id="hoy"></div>
 
       <div class="sec"><h2>Tus redes</h2><span class="aside">ordenadas por vistas</span></div>
       <div id="redes"></div>
@@ -494,7 +527,16 @@ function calcular(d) {
   }).sort((a, b) => b.vistas - a.vistas || b.videos - a.videos);
   const videos = esta.slice().sort(porVistas);
   const prog = (d.programados || []).slice().sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
-  return { kpi, porRed, dias, videos, prog, total };
+  // Today and yesterday, by the phone's calendar day.
+  const ayerIni = new Date(hoy); ayerIni.setDate(ayerIni.getDate() - 1);
+  const pubHoy = d.publicados.filter((r) => t(r) >= hoy.getTime()).sort(porVistas);
+  const pubAyer = d.publicados.filter((r) => t(r) >= ayerIni.getTime() && t(r) < hoy.getTime());
+  const manana = new Date(hoy); manana.setDate(manana.getDate() + 1);
+  const hoyK = {};
+  for (const k of ['vistas', 'likes', 'comentarios', 'compartidos']) hoyK[k] = { v: suma(pubHoy, k), c: delta(suma(pubHoy, k), suma(pubAyer, k)) };
+  hoyK.videos = { v: pubHoy.length, c: delta(pubHoy.length, pubAyer.length), ayer: pubAyer.length };
+  const pendHoy = prog.filter((p) => { const f = new Date(p.fecha).getTime(); return f >= ahora && f < manana.getTime(); });
+  return { kpi, porRed, dias, videos, prog, total, hoyK, pubHoy, pendHoy };
 }
 
 // Monotone cubic path (no overshoot below zero).
@@ -601,6 +643,43 @@ function pintar(d) {
   $('minis').replaceChildren(...minis.map(([n, k, f]) => { const b = el('b', { class: 'num' }); odometro(b, antesVisto(k), c.kpi[k].v, num); return el('div', {}, el('p', {}, n), b, cambio(c.kpi[k].c, '', 'Sin datos')); }));
   [...$('minis').querySelectorAll('div > span')].forEach((s) => { const sm = el('small', { class: s.className }); sm.append(...s.childNodes); s.replaceWith(sm); });
 
+  // Today
+  $('hoy-fecha').textContent = new Date().toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'short' });
+  const caja = $('hoy'); caja.replaceChildren();
+  const hk = c.hoyK;
+  const pubs = hk.videos.v;
+  caja.append(el('div', { class: 'hd' },
+    el('div', { class: 'sun' }),
+    el('div', {}, el('b', {}, pubs ? pubs + (pubs === 1 ? ' video publicado hoy' : ' videos publicados hoy') : 'Hoy todavía no publicas'),
+      el('span', {}, 'Ayer: ' + hk.videos.ayer + (hk.videos.ayer === 1 ? ' video' : ' videos') + (c.pendHoy.length ? ' · ' + c.pendHoy.length + ' por publicar hoy' : '')))));
+  caja.querySelector('.sun').innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M2.5 12H5M19 12h2.5M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8"/></svg>';
+  if (pubs) {
+    const hoyClave = new Date().toLocaleDateString('en-CA');
+    const tg = el('div', { class: 'tgrid' });
+    [['Vistas', 'vistas'], ['Likes', 'likes'], ['Comentarios', 'comentarios'], ['Compartidos', 'compartidos']].forEach(([n, k]) => {
+      const b = el('b', { class: 'num' });
+      odometro(b, visto['hoy:fecha'] === hoyClave ? antesVisto('hoy:' + k) : 0, hk[k].v, num);
+      const ch = cambio(hk[k].c, '', 'Ayer sin datos'); const sm = el('small', { class: ch.className.trim() }); sm.append(...ch.childNodes);
+      if (hk[k].c !== null) sm.append(el('span', { style: 'color:rgba(255,255,255,.5);font-weight:500;margin-left:3px' }, 'vs. ayer'));
+      tg.append(el('div', {}, el('p', {}, n), b, sm));
+    });
+    caja.append(tg);
+    const lista = el('div', { class: 'tlist' });
+    c.pubHoy.forEach((v) => {
+      const th = portada(v, 'th'); th.append(logo(v.red, 'lg'));
+      lista.append(el('div', { class: 'tv' }, th,
+        el('div', { style: 'min-width:0' }, el('p', {}, titulo(v.texto)), el('span', {}, v.red + ' · ' + new Date(v.fecha).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }))),
+        el('div', { class: 'vv' }, el('b', { class: 'num' }, corto(v.vistas)), el('small', {}, 'vistas'))));
+    });
+    caja.append(lista);
+  } else {
+    caja.append(el('p', { class: 'none' }, c.pendHoy.length ? 'Cuando salgan tus videos de hoy, aquí verás cómo van.' : 'No tienes nada publicado ni programado para hoy.'));
+  }
+  if (c.pendHoy.length) {
+    caja.append(el('p', { class: 'tsub' }, 'Por publicar hoy'));
+    caja.append(el('div', { class: 'pend' }, ...c.pendHoy.map((p) => el('span', {}, logo(p.red, ''), new Date(p.fecha).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })))));
+  }
+
   // Networks
   $('redes').replaceChildren(...c.porRed.map(tarjetaRed));
 
@@ -634,6 +713,8 @@ function pintar(d) {
   // Remember what the user saw, so next time the counters roll from here.
   visto = { vistas: c.kpi.vistas.v, likes: c.kpi.likes.v, comentarios: c.kpi.comentarios.v, compartidos: c.kpi.compartidos.v, videos: c.kpi.videos.v };
   c.porRed.forEach((r) => { visto['red:' + r.red] = r.vistas; });
+  visto['hoy:fecha'] = new Date().toLocaleDateString('en-CA');
+  for (const k of ['vistas', 'likes', 'comentarios', 'compartidos']) visto['hoy:' + k] = c.hoyK[k].v;
   guardar('cyc-visto', JSON.stringify(visto));
 }
 
