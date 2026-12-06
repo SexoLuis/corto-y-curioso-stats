@@ -70,6 +70,16 @@
   .minis small { font-size: 11px; font-weight: 750; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; }
   .minis .up { color: #7CFFB8; } .minis .down { color: #FFB3BA; } .minis .flat, .minis .na { color: rgba(255,255,255,0.7); }
 
+  /* Odometer */
+  .odo { display: inline-flex; align-items: flex-start; line-height: 1.08; }
+  .odo .dg { display: inline-block; height: 1.08em; overflow: hidden; }
+  .odo .st { display: flex; flex-direction: column; will-change: transform; }
+  .odo .st span { height: 1.08em; display: block; text-align: center; }
+  .delta { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; padding: 6px 11px; border-radius: 999px; background: rgba(0,230,118,0.16); color: #7CFFB8; font-size: 12.5px; font-weight: 750; }
+  .delta i { width: 7px; height: 7px; border-radius: 50%; background: #00E676; box-shadow: 0 0 0 0 rgba(0,230,118,.7); animation: pulse 1.6s infinite; }
+  @keyframes pulse { 70% { box-shadow: 0 0 0 7px rgba(0,230,118,0); } 100% { box-shadow: 0 0 0 0 rgba(0,230,118,0); } }
+  .net .delta { margin-top: 8px; font-size: 11.5px; padding: 4px 9px; background: rgba(0,0,0,0.35); }
+
   /* Sections */
   .sec { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 30px 2px 12px; }
   .sec h2 { font-size: 21px; font-weight: 800; letter-spacing: -0.02em; margin: 0; }
@@ -260,7 +270,7 @@
         <h1>Corto y Curioso</h1>
         <div class="upd" id="upd">Cargando…</div>
       </div>
-      <button class="round" id="refresh" aria-label="Actualizar"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
+<span id="refresh" hidden></span>
     </header>
       <div class="periods" id="periods"><button class="on">7 días</button><button disabled>30 días</button><button disabled>90 días</button></div>
       <p class="hint" id="hint" hidden>Por ahora la app recibe 15 días: 7 para mostrar y 7 para comparar.</p>
@@ -271,6 +281,7 @@
         <div class="big num" id="hero-v"><span class="skel">00,000</span></div>
         <div class="cmp" id="hero-c"></div>
         <div class="minis" id="minis"></div>
+        <div id="hero-delta"></div>
       </div>
 
       <div class="sec"><h2>Tus redes</h2><span class="aside">ordenadas por vistas</span></div>
@@ -380,6 +391,36 @@ function cambio(ch, base = 'chg', sinDatos = 'Sin datos previos') {
   if (ch < 0) return el('span', { class: base + ' down' }, tri(false), num(ch) + ' %');
   return el('span', { class: base + ' flat' }, '— 0 %');
 }
+
+// Odometer: each digit rolls from the last value the user saw to the new one, like a YouTube counter.
+function odometro(nodo, desde, hasta, fmt) {
+  const a = fmt(Math.max(0, desde || 0)), b = fmt(hasta || 0);
+  nodo.textContent = '';
+  const caja = el('span', { class: 'odo', 'aria-label': b });
+  const pad = a.padStart(b.length, ' ');
+  const cols = [];
+  [...b].forEach((ch, i) => {
+    if (!/[0-9]/.test(ch)) { caja.append(el('span', {}, ch)); return; }
+    const ini = /[0-9]/.test(pad[i]) ? Number(pad[i]) : 0, fin = Number(ch);
+    const vueltas = desde === hasta ? 0 : (b.length - i <= 3 && hasta > desde ? 10 : 0);
+    const st = el('span', { class: 'st' });
+    for (let n = 0; n < 20; n++) st.append(el('span', {}, n % 10));
+    const dg = el('span', { class: 'dg' }, st);
+    caja.append(dg);
+    cols.push({ st, ini, fin: fin + (fin < ini || vueltas ? 10 : 0), i });
+  });
+  nodo.append(caja);
+  cols.forEach((c) => { c.st.style.transform = 'translateY(' + (-c.ini * 1.08) + 'em)'; });
+  if (reduceMotion || desde === hasta) { cols.forEach((c) => { c.st.style.transform = 'translateY(' + (-(c.fin % 10) * 1.08) + 'em)'; }); return; }
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    cols.forEach((c, k) => {
+      c.st.style.transition = 'transform ' + (1.4 + k * 0.12) + 's cubic-bezier(.15,.85,.25,1)';
+      c.st.style.transform = 'translateY(' + (-c.fin * 1.08) + 'em)';
+    });
+  }));
+}
+let visto = (() => { try { return JSON.parse(leer('cyc-visto') || '{}'); } catch (e) { return {}; } })();
+const antesVisto = (k) => (typeof visto[k] === 'number' ? visto[k] : 0);
 
 function contar(nodo, valor, fmt) {
   if (reduceMotion || !valor) { nodo.textContent = fmt(valor); return; }
@@ -518,8 +559,9 @@ function tarjetaRed(r, i) {
     requestAnimationFrame(() => requestAnimationFrame(() => { barra.style.height = Math.max(3, (x.vistas / max) * 46) + 'px'; }));
   });
   bars.append(tip);
-  const v = el('div', { class: 'v num' }, '0'); contar(v, r.vistas, num);
-  caja.append(el('div', { class: 'mid' }, el('div', {}, v, el('div', { class: 'chg' }, cambio(r.c, 'chg', 'Sin datos previos'), r.c === null ? null : el('span', { style: 'color:rgba(255,255,255,.6);font-weight:500' }, 'vistas'))), bars));
+  const v = el('div', { class: 'v num' }); const ra = antesVisto('red:' + r.red); odometro(v, ra, r.vistas, num);
+  const rd = r.vistas - ra;
+  caja.append(el('div', { class: 'mid' }, el('div', {}, v, el('div', { class: 'chg' }, cambio(r.c, 'chg', 'Sin datos previos'), r.c === null ? null : el('span', { style: 'color:rgba(255,255,255,.6);font-weight:500' }, 'vistas')), ra && rd > 0 ? el('span', { class: 'delta' }, el('i'), '+' + num(rd) + ' nuevas') : null), bars));
   const shr = el('i'); caja.append(el('div', { class: 'shr' }, shr), el('div', { class: 'shl' }, el('span', {}, num(r.parte) + ' % de tus vistas'), el('span', {}, 'Prom. ' + corto(r.prom) + ' por video')));
   requestAnimationFrame(() => requestAnimationFrame(() => { shr.style.width = r.parte + '%'; }));
   caja.append(el('div', { class: 'stats4' },
@@ -548,11 +590,14 @@ function pintar(d) {
   $('cfg-upd').textContent = act.toLocaleString('es-MX', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
   // Hero
-  contar($('hero-v'), c.kpi.vistas.v, num);
+  const vAntes = antesVisto('vistas');
+  odometro($('hero-v'), vAntes, c.kpi.vistas.v, num);
+  const dif = c.kpi.vistas.v - vAntes;
+  $('hero-delta').replaceChildren(vAntes && dif > 0 ? el('span', { class: 'delta' }, el('i'), '+' + num(dif) + ' vistas desde tu última visita') : '');
   $('hero-c').replaceChildren(cambio(c.kpi.vistas.c, 'badge'), c.kpi.vistas.c === null ? null : el('span', {}, 'vs. 7 días anteriores'));
   sparkline(c.dias);
   const minis = [['Likes', 'likes', corto], ['Comentarios', 'comentarios', corto], ['Compartidos', 'compartidos', corto], ['Videos', 'videos', num]];
-  $('minis').replaceChildren(...minis.map(([n, k, f]) => el('div', {}, el('p', {}, n), el('b', { class: 'num' }, f(c.kpi[k].v)), cambio(c.kpi[k].c, '', 'Sin datos'))));
+  $('minis').replaceChildren(...minis.map(([n, k, f]) => { const b = el('b', { class: 'num' }); odometro(b, antesVisto(k), c.kpi[k].v, num); return el('div', {}, el('p', {}, n), b, cambio(c.kpi[k].c, '', 'Sin datos')); }));
   [...$('minis').querySelectorAll('div > span')].forEach((s) => { const sm = el('small', { class: s.className }); sm.append(...s.childNodes); s.replaceWith(sm); });
 
   // Networks
@@ -584,6 +629,11 @@ function pintar(d) {
 
   pintarVideos();
   pintarProg();
+
+  // Remember what the user saw, so next time the counters roll from here.
+  visto = { vistas: c.kpi.vistas.v, likes: c.kpi.likes.v, comentarios: c.kpi.comentarios.v, compartidos: c.kpi.compartidos.v, videos: c.kpi.videos.v };
+  c.porRed.forEach((r) => { visto['red:' + r.red] = r.vistas; });
+  guardar('cyc-visto', JSON.stringify(visto));
 }
 
 function filaVideo(v, i) {
@@ -722,10 +772,10 @@ $('login-form').addEventListener('submit', async (ev) => {
   } finally { $('entrar').disabled = false; $('entrar').textContent = 'Entrar'; }
 });
 
-$('refresh').addEventListener('click', cargar);
 $('refresh2').addEventListener('click', () => { irA('inicio'); cargar(); });
-$('salir').addEventListener('click', () => { borrar('cyc-clave'); borrar('cyc-datos'); ultimo = null; ultimoCalc = null; mostrarLogin(); });
+$('salir').addEventListener('click', () => { borrar('cyc-clave'); borrar('cyc-datos'); borrar('cyc-visto'); visto = {}; ultimo = null; ultimoCalc = null; mostrarLogin(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && leer('cyc-clave')) cargar(); });
+setInterval(() => { if (document.visibilityState === 'visible' && leer('cyc-clave')) cargar(); }, 5 * 60 * 1000);
 
 if (leer('cyc-clave')) {
   $('app').hidden = false;
