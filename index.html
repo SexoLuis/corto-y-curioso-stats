@@ -402,7 +402,7 @@ function odometro(nodo, desde, hasta, fmt) {
   [...b].forEach((ch, i) => {
     if (!/[0-9]/.test(ch)) { caja.append(el('span', {}, ch)); return; }
     const ini = /[0-9]/.test(pad[i]) ? Number(pad[i]) : 0, fin = Number(ch);
-    const vueltas = desde === hasta ? 0 : (b.length - i <= 3 && hasta > desde ? 10 : 0);
+    const vueltas = desde ? 0 : (b.length - i <= 3 && hasta > 0 ? 10 : 0);
     const st = el('span', { class: 'st' });
     for (let n = 0; n < 20; n++) st.append(el('span', {}, n % 10));
     const dg = el('span', { class: 'dg' }, st);
@@ -412,12 +412,13 @@ function odometro(nodo, desde, hasta, fmt) {
   nodo.append(caja);
   cols.forEach((c) => { c.st.style.transform = 'translateY(' + (-c.ini * 1.08) + 'em)'; });
   if (reduceMotion || desde === hasta) { cols.forEach((c) => { c.st.style.transform = 'translateY(' + (-(c.fin % 10) * 1.08) + 'em)'; }); return; }
-  requestAnimationFrame(() => requestAnimationFrame(() => {
+  // Hold the old number for a moment so it can be read, then roll slowly to the new one.
+  setTimeout(() => requestAnimationFrame(() => {
     cols.forEach((c, k) => {
-      c.st.style.transition = 'transform ' + (1.4 + k * 0.12) + 's cubic-bezier(.15,.85,.25,1)';
+      c.st.style.transition = 'transform ' + (3.2 + k * 0.25) + 's cubic-bezier(.3,.1,.2,1)';
       c.st.style.transform = 'translateY(' + (-c.fin * 1.08) + 'em)';
     });
-  }));
+  }), 700);
 }
 let visto = (() => { try { return JSON.parse(leer('cyc-visto') || '{}'); } catch (e) { return {}; } })();
 const antesVisto = (k) => (typeof visto[k] === 'number' ? visto[k] : 0);
